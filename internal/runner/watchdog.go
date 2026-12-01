@@ -18,15 +18,18 @@ func watchFile(fname string, callback WatchEvent) (watcher *fsnotify.Watcher, er
 			select {
 			case event, ok := <-watcher.Events:
 				if !ok {
-					continue
+					return
 				}
 				if event.Op&fsnotify.Write == fsnotify.Write {
 					if err := callback(fname); err != nil {
 						log.Println("err", err)
 					}
 				}
-			case err := <-watcher.Errors:
-				log.Println("err", err)
+			case _, ok := <-watcher.Errors:
+				// ignore errors for now, but stop once the watcher is closed
+				if !ok {
+					return
+				}
 			}
 		}
 	}()
