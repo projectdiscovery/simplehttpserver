@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strings"
 )
 
 // SandboxFileSystem implements superbasic security checks
@@ -38,13 +39,20 @@ func (sbfs SandboxFileSystem) Open(path string) (http.File, error) {
 	}
 
 	// check if the path is within the configured folder
-	if sbfs.RootFolder != abspath {
-		pattern := sbfs.RootFolder + string(filepath.Separator) + "*"
-		matched, err := filepath.Match(pattern, abspath)
-		if err != nil {
-			return nil, err
-		} else if !matched {
-			return nil, errors.New("invalid file")
+	rootAbs, err := filepath.Abs(sbfs.RootFolder)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := filepath.Rel(rootAbs, abspath)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, errors.New("invalid file")
+	}
+	// rejects paths through hidden folders like .git/config
+	if rel != "." {
+		for _, part := range strings.Split(rel, string(filepath.Separator)) {
+			if strings.HasPrefix(part, ".") {
+				return nil, errors.New("invalid file")
+			}
 		}
 	}
 
