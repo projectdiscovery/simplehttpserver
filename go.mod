@@ -5,10 +5,10 @@ go 1.26.10
 require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/phayes/freeport v0.0.0-20180830031419-95f893ade6f2
-	github.com/projectdiscovery/goflags v0.2.1
-	github.com/projectdiscovery/gologger v1.1.76
-	github.com/projectdiscovery/sslcert v0.0.0-20210416140253-8f56bec1bb5e
-	github.com/projectdiscovery/utils v0.11.14
+	github.com/projectdiscovery/goflags v0.2.3
+	github.com/projectdiscovery/gologger v1.1.77
+	github.com/projectdiscovery/sslcert v0.0.1
+	github.com/projectdiscovery/utils v0.11.17
 	gopkg.in/yaml.v2 v2.4.0
 )
 
@@ -51,7 +51,7 @@ require (
 	github.com/muesli/termenv v0.15.3-0.20240618155329-98d742f6907a // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
-	github.com/projectdiscovery/blackrock v0.0.2 // indirect
+	github.com/projectdiscovery/blackrock v0.0.4 // indirect
 	github.com/projectdiscovery/machineid v0.0.0-20250715113114-c77eb3567582 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/saintfish/chardet v0.0.0-20230101081208-5e3ef4b5456d // indirect
