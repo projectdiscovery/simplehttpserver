@@ -49,6 +49,7 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 				// check header content length
 				if r.ContentLength > maxFileSize {
 					gologger.Print().Msg("request too large")
+					w.WriteHeader(http.StatusRequestEntityTooLarge)
 					return
 				}
 				// body max length
@@ -58,6 +59,11 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 			data, err = io.ReadAll(r.Body)
 			if err != nil {
 				gologger.Print().Msgf("%s\n", err)
+				var maxBytesErr *http.MaxBytesError
+				if errors.As(err, &maxBytesErr) {
+					w.WriteHeader(http.StatusRequestEntityTooLarge)
+					return
+				}
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
