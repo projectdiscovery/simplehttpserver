@@ -47,6 +47,14 @@ func (sbfs SandboxFileSystem) Open(path string) (http.File, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, errors.New("invalid file")
 	}
+	// rejects paths through hidden folders like .git/config
+	if rel != "." {
+		for _, part := range strings.Split(rel, string(filepath.Separator)) {
+			if strings.HasPrefix(part, ".") {
+				return nil, errors.New("invalid file")
+			}
+		}
+	}
 
 	f, err := sbfs.fs.Open(path)
 	if err != nil {

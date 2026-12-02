@@ -10,7 +10,10 @@ import (
 // The sandbox must serve files in subdirectories; only paths escaping the
 // root folder, dotfiles and symlinks may be rejected.
 func TestSandboxFileSystemNestedPaths(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(root, "sub", "dir"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -18,6 +21,21 @@ func TestSandboxFileSystemNestedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "top.txt"), []byte("ok"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".hidden", "dir"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".hidden", "file.txt"), []byte("secret"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".hidden", "dir", "file.txt"), []byte("secret"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "sub", ".hidden"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "sub", ".hidden", "file.txt"), []byte("secret"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -36,6 +54,13 @@ func TestSandboxFileSystemNestedPaths(t *testing.T) {
 		if f, err := sbfs.Open(path); err == nil {
 			_ = f.Close()
 			t.Errorf("Open(%q) must be rejected outside the root folder", path)
+		}
+	}
+
+	for _, path := range []string{"/.hidden", "/.hidden/file.txt", "/.hidden/dir/file.txt", "/sub/.hidden/file.txt"} {
+		if f, err := sbfs.Open(path); err == nil {
+			_ = f.Close()
+			t.Errorf("Open(%q) must be rejected inside a hidden folder", path)
 		}
 	}
 }
