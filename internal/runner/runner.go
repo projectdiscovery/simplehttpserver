@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"github.com/fsnotify/fsnotify"
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/simplehttpserver/pkg/binder"
 	"github.com/projectdiscovery/simplehttpserver/pkg/httpserver"
@@ -13,6 +14,7 @@ type Runner struct {
 	options    *Options
 	serverTCP  *tcpserver.TCPServer
 	httpServer *httpserver.HTTPServer
+	watcher    *fsnotify.Watcher
 }
 
 // New instance of runner
@@ -46,11 +48,8 @@ func New(options *Options) (*Runner, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer func() {
-			if watcher != nil {
-				_ = watcher.Close()
-			}
-		}()
+		// the watcher has to outlive New, it is closed in Close
+		r.watcher = watcher
 
 		r.serverTCP = serverTCP
 		return &r, nil
@@ -108,6 +107,9 @@ func (r *Runner) Run() error {
 
 // Close the listening services
 func (r *Runner) Close() error {
+	if r.watcher != nil {
+		_ = r.watcher.Close()
+	}
 	if r.serverTCP != nil {
 		if err := r.serverTCP.Close(); err != nil {
 			return err
