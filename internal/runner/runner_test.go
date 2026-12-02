@@ -26,7 +26,7 @@ func ask(t *testing.T, addr, msg string) string {
 		// the server may not be listening yet
 		return ""
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
 	if _, err := conn.Write([]byte(msg)); err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestTCPRulesAreReloadedWhenFileChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() { _ = r.Run() }()
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for ask(t, addr, "ping") != "pong1" {
