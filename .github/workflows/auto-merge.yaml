@@ -1,28 +1,15 @@
 name: 🤖 Auto Merge
 
 on:
-  pull_request_review:
-    types: [submitted]
-  workflow_run:
-    workflows: ["♾️ Compatibility Check"]
-    types:
-      - completed
-
-permissions:
-  pull-requests: write
-  issues: write
-  repository-projects: write
+  pull_request:
+    branches:
+      - dev
 
 jobs:
-  auto-merge:
-    runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          token: ${{ secrets.DEPENDABOT_PAT }}
-
-      - uses: ahmadnassri/action-dependabot-auto-merge@v2
-        with:
-          github-token: ${{ secrets.DEPENDABOT_PAT }}
-          target: all
+  dependabot:
+    uses: projectdiscovery/workflows/.github/workflows/dependabot-auto-merge.yaml@v1
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      go-compat-checks: true
