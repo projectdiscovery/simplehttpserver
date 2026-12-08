@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -70,36 +71,54 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 
 			sanitizedPath := filepath.FromSlash(path.Clean("/" + strings.Trim(r.URL.Path, "/")))
 
-			err = handleUpload(t.options.Folder, sanitizedPath, data)
-			if err != nil {
+			created, err := handleUpload(t.options.Folder, sanitizedPath, data)
+			switch {
+			case errors.Is(err, errInvalidUploadPath):
+				gologger.Print().Msgf("%s\n", err)
+				w.WriteHeader(http.StatusBadRequest)
+			case errors.Is(err, errMissingUploadDir):
+				gologger.Print().Msgf("%s\n", err)
+				w.WriteHeader(http.StatusConflict)
+			case err != nil:
 				gologger.Print().Msgf("%s\n", err)
 				w.WriteHeader(http.StatusInternalServerError)
-				return
-			} else {
+			case created:
 				w.WriteHeader(http.StatusCreated)
-				return
+			default:
+				// an existing file was replaced
+				w.WriteHeader(http.StatusNoContent)
 			}
+			return
 		}
 
 		handler.ServeHTTP(w, r)
 	})
 }
 
-func handleUpload(base, file string, data []byte) error {
+var (
+	errInvalidUploadPath = errors.New("invalid path")
+	errMissingUploadDir  = errors.New("parent directory does not exist")
+)
+
+// handleUpload writes data to file below base and reports whether the file
+// was created, as opposed to replaced.
+func handleUpload(base, file string, data []byte) (created bool, err error) {
 	// rejects all paths containing a non exhaustive list of invalid characters - This is only a best effort as the tool is meant for development
 	if strings.ContainsAny(file, "\\`\"':") {
-		return errors.New("invalid character")
+		return false, fmt.Errorf("%w: invalid character", errInvalidUploadPath)
 	}
 
 	untrustedPath := filepath.Clean(filepath.Join(base, file))
 	if !strings.HasPrefix(untrustedPath, filepath.Clean(base)) {
-		return errors.New("invalid path")
+		return false, errInvalidUploadPath
 	}
 	trustedPath := untrustedPath
 
 	if _, err := os.Stat(filepath.Dir(trustedPath)); os.IsNotExist(err) {
-		return errors.New("invalid path")
+		return false, errMissingUploadDir
 	}
 
-	return os.WriteFile(trustedPath, data, 0655)
+	_, statErr := os.Stat(trustedPath)
+	created = os.IsNotExist(statErr)
+	return created, os.WriteFile(trustedPath, data, 0644)
 }

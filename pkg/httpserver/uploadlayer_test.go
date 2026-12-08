@@ -60,3 +60,63 @@ func TestUploadChunkedOverSandboxLimit(t *testing.T) {
 		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusRequestEntityTooLarge)
 	}
 }
+
+func TestUploadOverwriteReturnsNoContent(t *testing.T) {
+	dir := t.TempDir()
+	opts := &Options{Folder: dir}
+
+	rec := putFile(t, opts, "/a.txt", bytes.NewReader([]byte("one")), false)
+	eq(t, http.StatusCreated, rec.Code)
+
+	rec = putFile(t, opts, "/a.txt", bytes.NewReader([]byte("two")), false)
+	eq(t, http.StatusNoContent, rec.Code)
+
+	got, err := os.ReadFile(filepath.Join(dir, "a.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "two", string(got))
+}
+
+func TestUploadMissingParentDirIsConflict(t *testing.T) {
+	dir := t.TempDir()
+	rec := putFile(t, &Options{Folder: dir}, "/no/such/dir/a.txt", bytes.NewReader([]byte("x")), false)
+	eq(t, http.StatusConflict, rec.Code)
+}
+
+func TestUploadedFileIsNotExecutable(t *testing.T) {
+	dir := t.TempDir()
+	rec := putFile(t, &Options{Folder: dir}, "/run.sh", bytes.NewReader([]byte("#!/bin/sh")), false)
+	eq(t, http.StatusCreated, rec.Code)
+	info, err := os.Stat(filepath.Join(dir, "run.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("uploaded file is executable, mode %v", info.Mode().Perm())
+	}
+}
+
+func putFile(t *testing.T, opts *Options, urlPath string, body *bytes.Reader, chunked bool) *httptest.ResponseRecorder {
+	t.Helper()
+	prev := EnableUpload
+	EnableUpload = true
+	t.Cleanup(func() { EnableUpload = prev })
+
+	srv := &HTTPServer{options: opts}
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	req := httptest.NewRequest(http.MethodPut, urlPath, body)
+	if chunked {
+		req.ContentLength = -1
+	}
+	rec := httptest.NewRecorder()
+	srv.uploadlayer(next).ServeHTTP(rec, req)
+	return rec
+}
+
+func eq[T comparable](t *testing.T, want, got T) {
+	t.Helper()
+	if want != got {
+		t.Fatalf("want %v, got %v", want, got)
+	}
+}
