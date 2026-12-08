@@ -160,6 +160,11 @@ func (h *HTTPHeaders) Set(value string) error {
 		return fmt.Errorf("header '%s' not in format 'name: value'", value)
 	}
 
-	*h = append(*h, httpserver.HTTPHeader{Name: tokens[0], Value: tokens[1]})
+	name, val := strings.TrimSpace(tokens[0]), strings.TrimSpace(tokens[1])
+	if name == "" {
+		return fmt.Errorf("header '%s' has an empty name", value)
+	}
+
+	*h = append(*h, httpserver.HTTPHeader{Name: name, Value: val})
 	return nil
 }

@@ -23,6 +23,12 @@ func (t *HTTPServer) corslayer(handler http.Handler) http.Handler {
 			headers.Set("Access-Control-Allow-Methods", strings.ToUpper(reqMethod))
 		}
 
+		// Browsers refuse the real request unless every header it will send
+		// is allowed, so allow the ones the preflight asked for.
+		if reqHeaders := r.Header.Get("Access-Control-Request-Headers"); reqHeaders != "" {
+			headers.Set("Access-Control-Allow-Headers", reqHeaders)
+		}
+
 		w.WriteHeader(http.StatusOK)
 	})
 }
