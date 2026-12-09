@@ -13,7 +13,7 @@ type HTTPHeader struct {
 func (t *HTTPServer) headerlayer(handler http.Handler, headers []HTTPHeader) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, header := range headers {
-			w.Header().Set(header.Name, header.Value)
+			w.Header().Add(header.Name, header.Value)
 		}
 		handler.ServeHTTP(w, r)
 	})
