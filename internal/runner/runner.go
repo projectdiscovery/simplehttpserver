@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"github.com/fsnotify/fsnotify"
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/simplehttpserver/pkg/binder"
 	"github.com/projectdiscovery/simplehttpserver/pkg/httpserver"
@@ -13,6 +14,7 @@ type Runner struct {
 	options    *Options
 	serverTCP  *tcpserver.TCPServer
 	httpServer *httpserver.HTTPServer
+	watcher    *fsnotify.Watcher
 }
 
 // New instance of runner
@@ -46,7 +48,8 @@ func New(options *Options) (*Runner, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer watcher.Close()
+		// the watcher has to outlive New, it is closed in Close
+		r.watcher = watcher
 
 		r.serverTCP = serverTCP
 		return &r, nil
@@ -55,6 +58,7 @@ func New(options *Options) (*Runner, error) {
 	httpServer, err := httpserver.New(&httpserver.Options{
 		Folder:            r.options.Folder,
 		EnableUpload:      r.options.EnableUpload,
+		LogUA:             r.options.LogUA,
 		ListenAddress:     r.options.ListenAddress,
 		TLS:               r.options.HTTPS,
 		Certificate:       r.options.TLSCertificate,
@@ -71,6 +75,7 @@ func New(options *Options) (*Runner, error) {
 		Python:            r.options.Python,
 		CORS:              r.options.CORS,
 		HTTPHeaders:       r.options.HTTPHeaders,
+		JSONLogFile:       r.options.JSONLogFile,
 	})
 	if err != nil {
 		return nil, err
@@ -102,6 +107,9 @@ func (r *Runner) Run() error {
 
 // Close the listening services
 func (r *Runner) Close() error {
+	if r.watcher != nil {
+		_ = r.watcher.Close()
+	}
 	if r.serverTCP != nil {
 		if err := r.serverTCP.Close(); err != nil {
 			return err

@@ -1,7 +1,8 @@
-FROM golang:1.20.2-alpine as build-env
-RUN go install -v github.com/projectdiscovery/simplehttpserver/cmd/simplehttpserver@latest
-
-FROM alpine:latest
+# Pinning apk package versions breaks the build once Alpine drops them; the base image tag is the pin.
+# hadolint global ignore=DL3018
+FROM alpine:3.25
 RUN apk add --no-cache bind-tools ca-certificates
-COPY --from=build-env /go/bin/simplehttpserver /usr/local/bin/simplehttpserver
+
+ARG TARGETPLATFORM
+COPY $TARGETPLATFORM/simplehttpserver /usr/local/bin/simplehttpserver
 ENTRYPOINT ["simplehttpserver"]
