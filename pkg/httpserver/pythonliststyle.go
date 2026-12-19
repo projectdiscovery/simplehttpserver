@@ -30,15 +30,21 @@ const (
 )
 
 type pythonStyleHandler struct {
-	origWriter http.ResponseWriter
-	root       http.Dir
+	root http.Dir
 }
 
-func (h *pythonStyleHandler) Header() http.Header {
+// listingWriter rewrites the directory listing of http.ServeFile for one
+// request. Each request gets its own, so concurrent listings never share
+// the response writer of another request.
+type listingWriter struct {
+	origWriter http.ResponseWriter
+}
+
+func (h *listingWriter) Header() http.Header {
 	return h.origWriter.Header()
 }
 
-func (h *pythonStyleHandler) writeListItem(b []byte, written *int) {
+func (h *listingWriter) writeListItem(b []byte, written *int) {
 	var i int
 	i, _ = fmt.Fprint(h.origWriter, "<li>")
 	*written += i
@@ -48,7 +54,7 @@ func (h *pythonStyleHandler) writeListItem(b []byte, written *int) {
 	*written += i
 }
 
-func (h *pythonStyleHandler) Write(b []byte) (int, error) {
+func (h *listingWriter) Write(b []byte) (int, error) {
 	var i int
 	written := 0
 
@@ -71,7 +77,7 @@ func (h *pythonStyleHandler) Write(b []byte) (int, error) {
 	return i, nil
 }
 
-func (h *pythonStyleHandler) WriteHeader(statusCode int) {
+func (h *listingWriter) WriteHeader(statusCode int) {
 	h.origWriter.WriteHeader(statusCode)
 }
 
@@ -87,8 +93,7 @@ func (h *pythonStyleHandler) ServeHTTP(writer http.ResponseWriter, request *http
 		escapedPath := html.EscapeString(request.URL.Path)
 		_, _ = fmt.Fprintf(writer, htmlHeader, escapedPath)
 		_, _ = fmt.Fprintf(writer, "<h1>Directory listing for %s</h1>\n<hr>\n", escapedPath)
-		h.origWriter = writer
-		http.ServeFile(h, request, target)
+		http.ServeFile(&listingWriter{origWriter: writer}, request, target)
 		_, _ = fmt.Fprint(writer, htmlFooter)
 	}
 }
