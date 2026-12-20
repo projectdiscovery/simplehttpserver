@@ -82,7 +82,7 @@ func (h *listingWriter) WriteHeader(statusCode int) {
 }
 
 func (h *pythonStyleHandler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	target := filepath.Join(string(h.root), filepath.Clean(request.URL.Path))
+	target := filepath.Join(string(h.root), filepath.Clean("/"+request.URL.Path))
 	file, err := os.Stat(target)
 
 	if err != nil || !file.IsDir() {
