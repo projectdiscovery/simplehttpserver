@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -82,7 +83,21 @@ func (h *listingWriter) WriteHeader(statusCode int) {
 }
 
 func (h *pythonStyleHandler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	target := filepath.Join(string(h.root), filepath.Clean("/"+request.URL.Path))
+	root, err := filepath.Abs(string(h.root))
+	if err != nil {
+		http.NotFound(writer, request)
+		return
+	}
+	rootPrefix := root
+	if !strings.HasSuffix(rootPrefix, string(filepath.Separator)) {
+		rootPrefix += string(filepath.Separator)
+	}
+	// the path comes from the request: keep the resolved target inside root
+	target := filepath.Join(root, filepath.Clean(request.URL.Path))
+	if target != root && !strings.HasPrefix(target, rootPrefix) {
+		http.NotFound(writer, request)
+		return
+	}
 	file, err := os.Stat(target)
 
 	if err != nil || !file.IsDir() {
