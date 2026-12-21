@@ -98,6 +98,8 @@ func (h *pythonStyleHandler) ServeHTTP(writer http.ResponseWriter, request *http
 		http.NotFound(writer, request)
 		return
 	}
+	// clean a rooted path so traversal cannot climb above root
+	target = filepath.Join(root, filepath.Clean("/"+request.URL.Path))
 	file, err := os.Stat(target)
 
 	if err != nil || !file.IsDir() {
