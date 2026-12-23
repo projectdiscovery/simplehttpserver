@@ -6,9 +6,9 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/phayes/freeport v0.0.0-20180830031419-95f893ade6f2
 	github.com/projectdiscovery/goflags v0.2.5
-	github.com/projectdiscovery/gologger v1.1.79
+	github.com/projectdiscovery/gologger v1.1.80
 	github.com/projectdiscovery/sslcert v0.0.2
-	github.com/projectdiscovery/utils v0.12.0
+	github.com/projectdiscovery/utils v0.12.1
 	gopkg.in/yaml.v2 v2.4.0
 )
 
