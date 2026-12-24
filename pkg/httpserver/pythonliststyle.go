@@ -102,7 +102,9 @@ func (h *pythonStyleHandler) ServeHTTP(writer http.ResponseWriter, request *http
 	target = filepath.Join(root, filepath.Clean("/"+request.URL.Path))
 	file, err := os.Stat(target)
 
-	if err != nil || !file.IsDir() {
+	// http.ServeFile also redirects a folder without a trailing slash and serves
+	// its index.html, which cannot be done once the listing has started
+	if err != nil || !file.IsDir() || !strings.HasSuffix(request.URL.Path, "/") || hasIndexPage(target) {
 		http.ServeFile(writer, request, target)
 		return
 	} else {
@@ -113,6 +115,11 @@ func (h *pythonStyleHandler) ServeHTTP(writer http.ResponseWriter, request *http
 		http.ServeFile(&listingWriter{origWriter: writer}, request, target)
 		_, _ = fmt.Fprint(writer, htmlFooter)
 	}
+}
+
+func hasIndexPage(folder string) bool {
+	file, err := os.Stat(filepath.Join(folder, "index.html"))
+	return err == nil && !file.IsDir()
 }
 
 func PythonStyle(root http.Dir) http.Handler {
