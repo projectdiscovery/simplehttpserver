@@ -37,6 +37,10 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 					gologger.Print().Msg("pointing to unauthorized directory")
 					w.WriteHeader(http.StatusBadRequest)
 					return
+				} else if filepath.Dir(rel) != "." && !sandboxSubpathAllowed(t.options.Folder, rel) {
+					gologger.Print().Msg("pointing to unauthorized directory")
+					w.WriteHeader(http.StatusBadRequest)
+					return
 				}
 			}
 
@@ -92,6 +96,30 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 
 		handler.ServeHTTP(w, r)
 	})
+}
+
+// sandboxSubpathAllowed reports whether rel, a path below root, passes the
+// same rules as sandboxed downloads: no hidden components and no symlinks.
+func sandboxSubpathAllowed(root, rel string) bool {
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	target := filepath.Join(root, rel)
+	if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	realDir, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if os.IsNotExist(err) {
+		// handleUpload reports the missing parent directory
+		return true
+	}
+	return err == nil && realDir == filepath.Join(realRoot, filepath.Dir(rel))
 }
 
 var (

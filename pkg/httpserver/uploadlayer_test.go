@@ -159,3 +159,46 @@ func TestSandboxUploadOutsideFolderIsRejected(t *testing.T) {
 		t.Fatal("upload was written outside the sandbox folder")
 	}
 }
+
+func TestSandboxUploadIntoHiddenDirectoryIsRejected(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".ssh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/.ssh/authorized_keys", bytes.NewReader([]byte("k")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	if _, err := os.Stat(filepath.Join(dir, ".ssh", "authorized_keys")); err == nil {
+		t.Fatal("upload was written into a hidden directory")
+	}
+}
+
+func TestSandboxUploadThroughSymlinkIsRejected(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "target"), filepath.Join(dir, "a", "file")); err != nil {
+		t.Fatal(err)
+	}
+	opts := &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}
+
+	rec := putFile(t, opts, "/link/x", bytes.NewReader([]byte("k")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	rec = putFile(t, opts, "/a/file", bytes.NewReader([]byte("k")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	for _, name := range []string{"x", "target"} {
+		if _, err := os.Stat(filepath.Join(outside, name)); err == nil {
+			t.Fatalf("upload was written outside the sandbox folder: %s", name)
+		}
+	}
+}
+
+func TestSandboxUploadMissingNestedDirIsConflict(t *testing.T) {
+	dir := t.TempDir()
+	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/no/such/a.txt", bytes.NewReader([]byte("x")), false)
+	eq(t, http.StatusConflict, rec.Code)
+}
