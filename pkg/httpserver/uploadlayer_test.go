@@ -197,6 +197,30 @@ func TestSandboxUploadThroughSymlinkIsRejected(t *testing.T) {
 	}
 }
 
+func TestSandboxUploadOverTopLevelSymlinkIsRejected(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(target, []byte("orig"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "f")); err != nil {
+		t.Skip(err)
+	}
+	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/f", bytes.NewReader([]byte("new")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "orig", string(got))
+}
+
+func TestSandboxUploadTopLevelDotfileIsAllowed(t *testing.T) {
+	dir := t.TempDir()
+	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/.env", bytes.NewReader([]byte("x")), false)
+	eq(t, http.StatusCreated, rec.Code)
+}
+
 func TestSandboxUploadMissingNestedDirIsConflict(t *testing.T) {
 	dir := t.TempDir()
 	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/no/such/a.txt", bytes.NewReader([]byte("x")), false)
