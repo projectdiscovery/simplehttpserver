@@ -155,17 +155,20 @@ func (t *TCPServer) LoadTemplate(templatePath string) error {
 		return err
 	}
 
-	t.mux.Lock()
-	defer t.mux.Unlock()
-
-	t.rules = make([]Rule, 0)
+	// build the new rules first so that a bad rule keeps the current ones
+	rules := make([]Rule, 0, len(config.Rules))
 	for _, ruleTemplate := range config.Rules {
 		rule, err := NewRuleFromTemplate(ruleTemplate)
 		if err != nil {
 			return err
 		}
-		t.rules = append(t.rules, *rule)
+		rules = append(rules, *rule)
 	}
+
+	t.mux.Lock()
+	defer t.mux.Unlock()
+
+	t.rules = rules
 
 	gologger.Info().Msgf("TCP configuration loaded. Rules: %d\n", len(t.rules))
 
