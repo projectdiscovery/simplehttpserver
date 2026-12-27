@@ -141,7 +141,9 @@ func (t *HTTPServer) ListenAndServeTLS() error {
 		httpServer := t.makeHTTPServer(tlsConfig)
 		return httpServer.ListenAndServeTLS("", "")
 	}
-	return http.ListenAndServeTLS(t.options.ListenAddress, t.options.Certificate, t.options.CertificateKey, t.layers)
+	// go through makeHTTPServer so that -http1 also applies with a custom certificate
+	httpServer := t.makeHTTPServer(nil)
+	return httpServer.ListenAndServeTLS(t.options.Certificate, t.options.CertificateKey)
 }
 
 // Close the service
