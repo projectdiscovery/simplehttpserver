@@ -27,14 +27,13 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 					w.WriteHeader(http.StatusBadRequest)
 					return
 				}
-				// check if the path is within the configured folder
-				pattern := t.options.Folder + string(filepath.Separator) + "*"
-				matched, err := filepath.Match(pattern, absPath)
+				// check if the path is within the configured folder, at any depth
+				rel, err := filepath.Rel(t.options.Folder, absPath)
 				if err != nil {
 					gologger.Print().Msgf("%s\n", err)
 					w.WriteHeader(http.StatusBadRequest)
 					return
-				} else if !matched {
+				} else if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 					gologger.Print().Msg("pointing to unauthorized directory")
 					w.WriteHeader(http.StatusBadRequest)
 					return

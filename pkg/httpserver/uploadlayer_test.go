@@ -120,3 +120,42 @@ func eq[T comparable](t *testing.T, want, got T) {
 		t.Fatalf("want %v, got %v", want, got)
 	}
 }
+
+func TestSandboxUploadIntoSubdirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}
+
+	rec := putFile(t, opts, "/a/b/f.txt", bytes.NewReader([]byte("hi")), false)
+	eq(t, http.StatusCreated, rec.Code)
+
+	got, err := os.ReadFile(filepath.Join(dir, "a", "b", "f.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "hi", string(got))
+}
+
+func TestSandboxUploadFolderWithGlobCharacters(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "files[1]")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/f.txt", bytes.NewReader([]byte("hi")), false)
+	eq(t, http.StatusCreated, rec.Code)
+}
+
+func TestSandboxUploadOutsideFolderIsRejected(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "root")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/../f.txt", bytes.NewReader([]byte("hi")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	if _, err := os.Stat(filepath.Join(parent, "f.txt")); err == nil {
+		t.Fatal("upload was written outside the sandbox folder")
+	}
+}
