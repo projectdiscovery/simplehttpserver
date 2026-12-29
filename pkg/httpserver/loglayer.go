@@ -52,7 +52,7 @@ func (t *HTTPServer) loglayer(handler http.Handler) http.Handler {
 		if EnableVerbose || t.jsonLogger != nil {
 			fullRequest = t.dumpRequest(r)
 		}
-		lrw := newLoggingResponseWriter(w, t.options.MaxDumpBodySize)
+		lrw := newLoggingResponseWriter(w, t.maxDumpBodySize())
 		handler.ServeHTTP(lrw, r)
 
 		// Log to JSON file if JSON logger is enabled
@@ -106,10 +106,15 @@ func newLoggingResponseWriter(w http.ResponseWriter, maxSize int64) *loggingResp
 	return &loggingResponseWriter{w, http.StatusOK, []byte{}, 0, maxSize}
 }
 
-// Write the data
+// Write the data. At most MaxDumpSize bytes are kept for the log, whichever
+// way the body is split across writes; the client still receives all of it.
 func (lrw *loggingResponseWriter) Write(data []byte) (int, error) {
-	if len(lrw.Data) < int(lrw.MaxDumpSize) {
-		lrw.Data = append(lrw.Data, data...)
+	if room := int(lrw.MaxDumpSize) - len(lrw.Data); room > 0 {
+		if len(data) <= room {
+			lrw.Data = append(lrw.Data, data...)
+		} else {
+			lrw.Data = append(lrw.Data, data[:room]...)
+		}
 	}
 	lrw.Size += len(data)
 	return lrw.ResponseWriter.Write(data)
