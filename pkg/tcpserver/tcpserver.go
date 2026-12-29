@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"os"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -15,6 +15,11 @@ import (
 )
 
 const readTimeout = 5
+
+// maxRequestBytes bounds what one connection may send while no rule matches.
+// Beyond it the connection is closed with the "no matched rule" error instead of
+// being kept open.
+const maxRequestBytes = 64 * 1024
 
 // Options of the tcp server
 type Options struct {
@@ -76,22 +81,38 @@ func (t *TCPServer) handleConnection(conn net.Conn, callback CallBackFunc) error
 	ctx := context.WithValue(context.Background(), Addr, conn.RemoteAddr())
 
 	buf := make([]byte, 4096)
+	// A rule describes a request, and a request is everything the client sent -
+	// not whatever arrived in one read. Matching each read on its own meant a
+	// request split across two reads never matched any rule, so the answer
+	// depended on how the bytes were segmented.
+	var pending []byte
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(readTimeout * time.Second)); err != nil {
 			gologger.Info().Msgf("%s\n", err)
 		}
 		n, err := conn.Read(buf)
 		if err != nil {
+			if len(pending) > 0 {
+				gologger.Info().Msgf("Closing connection: no rule matched the %d byte(s) received\n", len(pending))
+			}
 			return err
 		}
 
+		pending = append(pending, buf[:n]...)
 		gologger.Print().Msgf("%s\n", buf[:n])
 
-		resp, err := callback(ctx, buf[:n])
+		resp, err := callback(ctx, pending)
 		if err != nil {
+			// Nothing matched what has arrived so far: the request may still be
+			// arriving, so keep reading until it is complete or the connection
+			// has sent more than a request can be.
+			if len(pending) < maxRequestBytes {
+				continue
+			}
 			gologger.Info().Msgf("Closing connection: %s\n", err)
 			return err
 		}
+		pending = pending[:0]
 
 		if _, err := conn.Write(resp); err != nil {
 			gologger.Info().Msgf("%s\n", err)
