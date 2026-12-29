@@ -97,6 +97,40 @@ func TestUploadedFileIsNotExecutable(t *testing.T) {
 	}
 }
 
+// -max-file-size is documented as the upload limit and is not tied to
+// -sandbox, so the limit has to hold on the plain upload path too. Without
+// it a PUT body of any size is buffered in memory before it reaches disk.
+func TestUploadOverLimitWithoutSandbox(t *testing.T) {
+	for _, chunked := range []bool{false, true} {
+		name := "known length"
+		if chunked {
+			name = "chunked"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			body := bytes.Repeat([]byte("a"), 2*1024*1024)
+			rec := putFile(t, &Options{Folder: dir, MaxFileSize: 1}, "/big.bin", bytes.NewReader(body), chunked)
+			eq(t, http.StatusRequestEntityTooLarge, rec.Code)
+			if _, err := os.Stat(filepath.Join(dir, "big.bin")); err == nil {
+				t.Error("oversized upload was written")
+			}
+		})
+	}
+}
+
+// The limit must not turn into a blanket refusal on the same path.
+func TestUploadUnderLimitWithoutSandbox(t *testing.T) {
+	dir := t.TempDir()
+	body := bytes.Repeat([]byte("a"), 512*1024)
+	rec := putFile(t, &Options{Folder: dir, MaxFileSize: 1}, "/small.bin", bytes.NewReader(body), false)
+	eq(t, http.StatusCreated, rec.Code)
+	info, err := os.Stat(filepath.Join(dir, "small.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, int64(len(body)), info.Size())
+}
+
 func putFile(t *testing.T, opts *Options, urlPath string, body *bytes.Reader, chunked bool) *httptest.ResponseRecorder {
 	t.Helper()
 	prev := EnableUpload

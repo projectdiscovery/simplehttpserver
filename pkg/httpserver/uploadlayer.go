@@ -14,6 +14,21 @@ import (
 	"github.com/projectdiscovery/simplehttpserver/pkg/unit"
 )
 
+// defaultMaxFileSize is the upload limit used when Options.MaxFileSize is not
+// set, matching the -max-file-size default.
+const defaultMaxFileSize = 50
+
+// maxFileSize is the upload limit in bytes. An unset Options.MaxFileSize gets
+// the same default as the flag, so a caller that builds Options by hand is not
+// left with a limit of zero.
+func (t *HTTPServer) maxFileSize() int64 {
+	size := t.options.MaxFileSize
+	if size <= 0 {
+		size = defaultMaxFileSize
+	}
+	return unit.ToMb(size)
+}
+
 // uploadlayer handles PUT requests and save the file to disk
 func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,17 +60,18 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 				data []byte
 				err  error
 			)
-			if t.options.Sandbox {
-				maxFileSize := unit.ToMb(t.options.MaxFileSize)
-				// check header content length
-				if r.ContentLength > maxFileSize {
-					gologger.Print().Msg("request too large")
-					w.WriteHeader(http.StatusRequestEntityTooLarge)
-					return
-				}
-				// body max length
-				r.Body = http.MaxBytesReader(w, r.Body, maxFileSize)
+			// The size limit is the upload limit, not part of the sandbox: a body
+			// of any size would otherwise be buffered in memory before it reaches
+			// disk. The header check avoids reading a body that already declares
+			// itself too large, and the reader bounds a body that does not, such
+			// as a chunked one.
+			maxFileSize := t.maxFileSize()
+			if r.ContentLength > maxFileSize {
+				gologger.Print().Msg("request too large")
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+				return
 			}
+			r.Body = http.MaxBytesReader(w, r.Body, maxFileSize)
 
 			data, err = io.ReadAll(r.Body)
 			if err != nil {
