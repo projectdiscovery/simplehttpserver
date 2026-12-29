@@ -215,6 +215,31 @@ func TestSandboxUploadOverTopLevelSymlinkIsRejected(t *testing.T) {
 	eq(t, "orig", string(got))
 }
 
+func TestSandboxUploadDotDotThroughFolderNamedSymlinkIsRejected(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "root")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "root")); err != nil {
+		t.Skip(err)
+	}
+	opts := &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}
+
+	rec := putFile(t, opts, "/../root/x", bytes.NewReader([]byte("k")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	if _, err := os.Stat(filepath.Join(outside, "x")); err == nil {
+		t.Fatal("upload was written through the sandbox symlink")
+	}
+
+	rec = putFile(t, opts, "/root/x", bytes.NewReader([]byte("k")), false)
+	eq(t, http.StatusBadRequest, rec.Code)
+	if _, err := os.Stat(filepath.Join(outside, "x")); err == nil {
+		t.Fatal("upload was written through the sandbox symlink")
+	}
+}
+
 func TestSandboxUploadTopLevelDotfileIsAllowed(t *testing.T) {
 	dir := t.TempDir()
 	rec := putFile(t, &Options{Folder: dir, Sandbox: true, MaxFileSize: 1}, "/.env", bytes.NewReader([]byte("x")), false)

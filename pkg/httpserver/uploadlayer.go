@@ -37,7 +37,10 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 					gologger.Print().Msg("pointing to unauthorized directory")
 					w.WriteHeader(http.StatusBadRequest)
 					return
-				} else if !sandboxSubpathAllowed(t.options.Folder, rel) {
+				}
+				// handleUpload writes the cleaned path, which can differ from rel
+				sanitizedRel := strings.TrimPrefix(path.Clean("/"+strings.Trim(r.URL.Path, "/")), "/")
+				if sanitizedRel == "" || !sandboxSubpathAllowed(t.options.Folder, filepath.FromSlash(sanitizedRel)) {
 					gologger.Print().Msg("pointing to unauthorized directory")
 					w.WriteHeader(http.StatusBadRequest)
 					return
@@ -99,8 +102,8 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 }
 
 // sandboxSubpathAllowed reports whether rel, a path below root, passes the
-// same rules as sandboxed downloads: no symlinks, and below the top level no
-// hidden components.
+// sandbox rules for uploads: no symlinks, and no hidden components below the
+// top level. Unlike downloads, a top-level dotfile stays writable.
 func sandboxSubpathAllowed(root, rel string) bool {
 	target := filepath.Join(root, rel)
 	if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
