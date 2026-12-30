@@ -27,14 +27,20 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 					w.WriteHeader(http.StatusBadRequest)
 					return
 				}
-				// check if the path is within the configured folder
-				pattern := t.options.Folder + string(filepath.Separator) + "*"
-				matched, err := filepath.Match(pattern, absPath)
+				// check if the path is within the configured folder, at any depth
+				rel, err := filepath.Rel(t.options.Folder, absPath)
 				if err != nil {
 					gologger.Print().Msgf("%s\n", err)
 					w.WriteHeader(http.StatusBadRequest)
 					return
-				} else if !matched {
+				} else if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					gologger.Print().Msg("pointing to unauthorized directory")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				// handleUpload writes the cleaned path, which can differ from rel
+				sanitizedRel := strings.TrimPrefix(path.Clean("/"+strings.Trim(r.URL.Path, "/")), "/")
+				if sanitizedRel == "" || !sandboxSubpathAllowed(t.options.Folder, filepath.FromSlash(sanitizedRel)) {
 					gologger.Print().Msg("pointing to unauthorized directory")
 					w.WriteHeader(http.StatusBadRequest)
 					return
@@ -93,6 +99,34 @@ func (t *HTTPServer) uploadlayer(handler http.Handler) http.Handler {
 
 		handler.ServeHTTP(w, r)
 	})
+}
+
+// sandboxSubpathAllowed reports whether rel, a path below root, passes the
+// sandbox rules for uploads: no symlinks, and no hidden components below the
+// top level. Unlike downloads, a top-level dotfile stays writable.
+func sandboxSubpathAllowed(root, rel string) bool {
+	target := filepath.Join(root, rel)
+	if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	if filepath.Dir(rel) == "." {
+		return true
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	realDir, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if os.IsNotExist(err) {
+		// handleUpload reports the missing parent directory
+		return true
+	}
+	return err == nil && realDir == filepath.Join(realRoot, filepath.Dir(rel))
 }
 
 var (
